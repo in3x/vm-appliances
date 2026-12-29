@@ -11,14 +11,18 @@ Uses [`ronivay/xenorchestrainstallerupdater`](https://github.com/ronivay/xenorch
 ### 1. Initial Deployment
 Execute [`appliances/xen-orchestra/deploy.sh`](#appliancesxen-orchestradeploysh) against the provisioned host:
 
+Replace `<target-host>` with the VM's IP address or DNS hostname and `<ssh-user>` with a user that has SSH key access and passwordless `sudo`:
+
 ```bash
-./appliances/xen-orchestra/deploy.sh 192.168.21.21 admin
+./appliances/xen-orchestra/deploy.sh <target-host> <ssh-user>
 ```
 
 ### 2. Access the Web Interface
-* **URL**: [http://192.168.21.21](http://192.168.21.21)
+* **URL**: `http://<target-host>/` (or `http://<target-host>:<port>/` when `PORT` is not `80`)
 * **Default Username**: `admin@admin.net` (or `admin`)
 * **Default Password**: `admin`
+
+Change the default password immediately. The deployer prints these upstream defaults but does not set a new password.
 
 ---
 
@@ -40,8 +44,10 @@ Navigate to your user avatar in the top right → **Settings / Profile** → **C
 ### Resetting Password via SSH (Break-Glass)
 Because `xo-cli` is registered locally on the guest VM, passwords can be reset directly from the command line without requiring the previous password:
 
+Replace `<user-uuid>` with the actual Xen Orchestra user ID:
+
 ```bash
-ssh admin@192.168.21.21 "xo-cli user.set id=4a038e65-b21c-4157-8662-e8d71012dfa4 password='<new_password>'"
+ssh <ssh-user>@<target-host> "xo-cli user.set id=<user-uuid> password='<new-password>'"
 ```
 
 ---
@@ -51,13 +57,13 @@ ssh admin@192.168.21.21 "xo-cli user.set id=4a038e65-b21c-4157-8662-e8d71012dfa4
 To pull the latest upstream Xen Orchestra source commits and recompile plugins:
 
 ```bash
-./appliances/xen-orchestra/deploy.sh 192.168.21.21 admin --update
+./appliances/xen-orchestra/deploy.sh <target-host> <ssh-user> --update
 ```
 
 Or execute directly on the VM:
 
 ```bash
-ssh admin@192.168.21.21 "sudo /opt/xo-installer/xo-install.sh --update"
+ssh <ssh-user>@<target-host> "sudo /opt/xo-installer/xo-install.sh --update"
 ```
 
 ---
@@ -89,17 +95,36 @@ Deploy or update Xen Orchestra on a target host.
 Usage: ./appliances/xen-orchestra/deploy.sh [TARGET_HOST] [SSH_USER] [OPTIONS]
 ```
 
+Run the command from the local workstation as a regular user. The runner connects over SSH and uses passwordless `sudo` on the target for installation and firewall changes.
+
 #### Arguments & Options
-* `TARGET_HOST`: IP address or DNS hostname of the target VM (default: `192.168.21.21`).
-* `SSH_USER`: Break-glass SSH username with passwordless `sudo` (default: `admin`).
-* `--update`: Force an update build rather than inspecting existing state.
-* `--force`: Force a fresh rebuild even if no git changes are detected upstream.
+* `TARGET_HOST`: IP address or DNS hostname of the target VM. Although the runner retains a legacy built-in default, pass this argument explicitly.
+* `SSH_USER`: SSH username with key access and passwordless `sudo` (default: `admin`).
+* `--update`: Run the upstream installer with `--update`, bypassing automatic existing-installation detection.
+* `--install`: Run the upstream installer with `--install`, bypassing automatic existing-installation detection.
+* `--force`: Alias for `--install`.
+* With no mode option, update mode is selected only when `$INSTALLDIR/xo-server` is a symbolic link; otherwise install mode is selected.
+* Unknown options are rejected. The runner consumes the first two arguments as `TARGET_HOST` and `SSH_USER` before parsing options, so specify both explicitly whenever using a mode flag (use `admin` to retain the default user).
+
+#### Environment Variables
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `80` | HTTP port written to `xo-install.cfg`, opened in UFW, and used in the final URL. |
+| `PLUGINS` | `all` | Plugin selection passed to the upstream installer. |
+| `INSTALLDIR` | `/opt/xo` | Installation directory written to `xo-install.cfg` and used for update detection. |
+| `AUTOUPDATE` | `true` | Value written to the upstream installer's `AUTOUPDATE` setting. |
+
+```bash
+PORT=8080 ./appliances/xen-orchestra/deploy.sh <target-host> <ssh-user> --install
+```
 
 #### Behavioral Side Effects
-* Asserts Layer 1 connectivity via SSH port 22.
-* Configures `/swapfile` (4 GB) if swap is missing.
-* Installs `git`, `redis-server`, `nodejs` (v24), and build toolchains.
-* Clones upstream installer into `/opt/xo-installer`.
-* Deploys Xen Orchestra into `/opt/xo`.
-* Punches holes in `ufw` firewall for port 80/tcp and 443/tcp.
-* Synchronizes `admin` login credentials in Redis.
+* Asserts Layer 1 connectivity over SSH before making changes.
+* Creates and enables a persistent 4 GB `/swapfile` only if no swap is active.
+* Installs `git` if missing; the upstream installer installs Redis, Node.js, and build dependencies.
+* Clones or fast-forwards the upstream installer in `/opt/xo-installer`.
+* Writes `/opt/xo-installer/xo-install.cfg` and deploys Xen Orchestra into `$INSTALLDIR` (default `/opt/xo`).
+* Opens `$PORT/tcp` and `443/tcp` only when UFW is installed and active.
+* When the expected Redis key and `xo-cli` are available, attempts to set the default admin account's username to `admin`; it does not reset the password.
+* Prints `systemctl status xo-server --no-pager` after installation, but ignores its exit status. Verify service health separately with `sudo systemctl is-active xo-server` on the target.
