@@ -1,5 +1,9 @@
 # VM Appliances
 
+> **The 2/3-Layer Rule in One Sentence**: **`vm-appliances` installs and updates the software; [`vm-provisioner`](../vm-provisioner) builds the computer.**
+> * **Layer 1 (`vm-provisioner`)**: Orchestrates hypervisors (TrueNAS / XCP-ng), storage (zvols / VDIs), networking (Netplan / MACs), NoCloud Cloud-Init seeds, and SSH access.
+> * **Layer 2 (`vm-appliances`)**: Connects over SSH to deploy, compile, configure, and maintain application payloads (e.g. Xen Orchestra, Borg backup, Gitea).
+
 Layer 2 Application Deployment repository for virtual machines provisioned by `vm-provisioner` (Layer 1).
 
 `vm-appliances` decouples application software payloads, compilation, systemd service setup, and day-2 updates from hypervisor-level hardware orchestration.
